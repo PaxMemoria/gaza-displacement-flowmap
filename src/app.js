@@ -1,7 +1,16 @@
 /* Gaza displacement flow map: one phase at a time, data from data/data.csv.
-   English by default; ?lang=ar shows the Arabic version. */
+   English by default; ?lang=ar shows the Arabic version.
+   ?phase=1..6 sets the opening phase, ?embed=1 is for use inside an article,
+   and ?places=1 marks the places in data/places.geojson. */
 
-var LANG = /[?&]lang=ar\b/.test(location.search) ? 'ar' : 'en';
+var PARAMS = new URLSearchParams(location.search);
+var LANG = PARAMS.get('lang') === 'ar' ? 'ar' : 'en';
+var EMBED = PARAMS.get('embed') === '1';
+var SHOW_PLACES = PARAMS.get('places') === '1';
+var START_PHASE = /^[1-6]$/.test(PARAMS.get('phase') || '') ? Number(PARAMS.get('phase')) : 1;
+
+// Small screens and embeds get one small phase menu and a closed key, so the panels do not hide the map
+var COMPACT = EMBED || window.innerWidth < 700;
 
 var T = {
   en: {
@@ -10,6 +19,7 @@ var T = {
     phase: 'Phase',
     note: function (total, flows) { return fmt(total) + ' reported displacements along ' + fmt(flows) + ' recorded routes.'; },
     hint: 'Click a point to show only its routes. Click the map or press Esc to show all.',
+    hintShort: 'Tap a point to show only its routes. Tap the map to show all.',
     from: 'From', to: 'To', count: 'Reported displacements', households: 'households', date: 'Date',
     routes: 'Routes', dates: 'Dates', mainDest: 'Main destinations', mainOrig: 'Main origins', more: 'more',
     approx: 'Place unknown or only a broad area (North / South)',
@@ -21,6 +31,12 @@ var T = {
     yellowArea: 'Yellow line area (ongoing military presence)',
     zones: 'Militarized zones and areas under displacement orders',
     source: 'Source: IOM Needs and Population Monitoring (NPM), Occupied Palestinian Territory; data published on ArcGIS Online.',
+    northSouth: function (share) { return 'About ' + share + '% went from north to south.'; },
+    southNorth: function (share) { return 'About ' + share + '% went from south to north.'; },
+    phaseNotes: { 6: 'This phase comes from a separate IOM map, and there is no data for 15 February to 4 June 2026. Its total cannot be compared with the earlier phases.' },
+    counts: 'The figures count movements, so the same person can appear more than once. North means the Gaza and North Gaza governorates.',
+    key: 'Key and notes', choosePhase: 'Choose a phase', openFull: 'Open the full map',
+    places: 'Places in the story (approximate)',
     months: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
   },
   ar: {
@@ -29,6 +45,7 @@ var T = {
     phase: 'المرحلة',
     note: function (total, flows) { return fmt(total) + ' حالة نزوح مُبلَّغ عنها، في ' + fmt(flows) + ' مسارًا مرصودًا.'; },
     hint: 'اضغط على نقطة لإظهار مساراتها فقط. اضغط على الخريطة أو مفتاح Esc لإظهار الكل.',
+    hintShort: 'اضغط على نقطة لإظهار مساراتها فقط. اضغط على الخريطة لإظهار الكل.',
     from: 'من', to: 'إلى', count: 'حالات النزوح المُبلَّغ عنها', households: 'أسر', date: 'التاريخ',
     routes: 'المسارات', dates: 'الفترة', mainDest: 'أبرز الوجهات', mainOrig: 'أبرز أماكن النزوح', more: 'أخرى',
     approx: 'مكان غير معروف أو منطقة عامة فقط (الشمال / الجنوب)',
@@ -40,12 +57,20 @@ var T = {
     yellowArea: 'منطقة الخط الأصفر (وجود عسكري مستمر)',
     zones: 'مناطق عسكرية وتحت أوامر إخلاء',
     source: 'المصدر: برنامج رصد الاحتياجات والسكان (NPM) التابع للمنظمة الدولية للهجرة في الأرض الفلسطينية المحتلة، منشورة على ArcGIS Online.',
+    northSouth: function (share) { return 'اتجهت قرابة ' + share + '% من الحركة من الشمال إلى الجنوب.'; },
+    southNorth: function (share) { return 'اتجهت قرابة ' + share + '% من الحركة من الجنوب إلى الشمال.'; },
+    phaseNotes: { 6: 'بيانات هذه المرحلة من خريطة منفصلة للمنظمة الدولية للهجرة، ولا توجد بيانات من 15 فبراير إلى 4 يونيو 2026. لذلك لا يمكن مقارنة مجموعها بالمراحل السابقة.' },
+    counts: 'تحصي الأرقام الحركات وليس الأشخاص، لذلك قد يُحتسب الشخص الواحد أكثر من مرة. ويعني الشمال هنا محافظتي غزة وشمال غزة.',
+    key: 'المفتاح والملاحظات', choosePhase: 'اختر المرحلة', openFull: 'افتح الخريطة الكاملة',
+    places: 'أماكن وردت في القصة (مواقع تقريبية)',
     months: ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر']
   }
 }[LANG];
 
 document.documentElement.lang = LANG;
 document.documentElement.style.setProperty('--dir', LANG === 'ar' ? 'rtl' : 'ltr');
+document.documentElement.classList.toggle('compact', COMPACT);
+document.documentElement.classList.toggle('with-places', SHOW_PLACES);
 document.title = T.pageTitle;
 
 var PHASE_COUNT = 6;
@@ -60,7 +85,14 @@ var BREAKS = [
   { min: 50001, max: 10000000, color: '#7a0019', shadow: '#d22630', width: 7 }
 ];
 
-var map = L.map('map');
+// In an article, the wheel and a one-finger swipe must scroll the page, not the map
+var map = L.map('map', COMPACT ? {
+  zoomControl: false,
+  zoomSnap: 0.25,
+  scrollWheelZoom: !EMBED,
+  dragging: !(EMBED && (L.Browser.mobile || window.matchMedia('(pointer: coarse)').matches))
+} : {});
+if (COMPACT) L.control.zoom({ position: 'bottomleft' }).addTo(map);
 if (L.Browser.mobile) {
   map.setView([31.42, 34.38], 10);
 } else {
@@ -90,6 +122,32 @@ Promise.all([
 ]).then(function (ls) {
   ls.forEach(function (l) { layers2026.addLayer(l); });
 });
+
+// Places named in the story: approximate positions, kept in their own file and hidden by default
+var placesLayer = null;
+var placesReady = Promise.resolve();
+if (SHOW_PLACES) {
+  map.createPane('places').style.zIndex = 620;
+  map.getPane('places').style.pointerEvents = 'none';
+  placesReady = fetchGeoJson('./data/places.geojson', {
+    interactive: false,
+    pointToLayer: function (feature, latlng) {
+      var area = feature.properties.radius_m;
+      var style = { pane: 'places', color: '#111', weight: 2, fillColor: '#fff', fillOpacity: area ? 0.15 : 1, dashArray: area ? '3, 3' : null };
+      if (!area) return L.circleMarker(latlng, Object.assign({ radius: 5 }, style));
+      // An area's label sits at the edge of its circle, so it needs its own invisible point there
+      var degrees = area / (111320 * Math.cos(latlng.lat * Math.PI / 180));
+      var edge = [latlng.lat, latlng.lng + (feature.properties.label === 'left' ? -degrees : degrees)];
+      var group = L.featureGroup([L.circle(latlng, Object.assign({ radius: area }, style))]);
+      group.labelPoint = L.circleMarker(edge, { pane: 'places', radius: 0, opacity: 0, fillOpacity: 0 }).addTo(group);
+      return group;
+    },
+    onEachFeature: function (feature, layer) {
+      var p = feature.properties;
+      (layer.labelPoint || layer).bindTooltip(p['name_' + LANG], { permanent: true, direction: p.label, offset: [p.label === 'left' ? -6 : 6, 0], className: 'place-label', pane: 'places' });
+    }
+  }).then(function (l) { placesLayer = l.addTo(map); }).catch(function () { console.warn('data/places.geojson could not be loaded'); });
+}
 
 var allRows = [];
 var flowLayer = null;
@@ -220,6 +278,27 @@ function bindTooltip(feature, layer) {
   layer.bindTooltip(text);
 }
 
+// IOM spells some governorates in more than one way; places that are unknown count towards neither side
+function side(gov) {
+  var g = String(gov || '').toLowerCase().replace(/-/g, ' ');
+  if (g === 'north' || g === 'north gaza' || g === 'gaza') return 'north';
+  if (g === 'south' || g === 'deir al balah' || g === 'khan younis' || g === 'rafah') return 'south';
+  return '';
+}
+
+// Says which way most of a phase's movement went, when at least 80% of it went one way
+function directionNote(rows, total) {
+  var ns = 0, sn = 0;
+  rows.forEach(function (r) {
+    var from = side(r.s_gov), to = side(r.e_gov);
+    if (from === 'north' && to === 'south') ns += r.movements;
+    if (from === 'south' && to === 'north') sn += r.movements;
+  });
+  var share = Math.round(100 * Math.max(ns, sn) / total);
+  if (!(share >= 80)) return '';
+  return ns > sn ? T.northSouth(share) : T.southNorth(share);
+}
+
 function showPhase(phase) {
   if (flowLayer) {
     flowLayer.stopAnimation();
@@ -278,51 +357,82 @@ function showPhase(phase) {
     highlight(e.sharedOriginFeatures.length ? e.sharedOriginFeatures : e.sharedDestinationFeatures);
   });
 
-  // Zoom to the phase's flows, keeping them clear of the title panel (right) and legend (left)
-  var bounds = L.latLngBounds([]);
-  rows.forEach(function (r) { bounds.extend([r.s_lat, r.s_lon]); bounds.extend([r.e_lat, r.e_lon]); });
-  if (bounds.isValid()) {
-    var wide = window.innerWidth > 900;
-    map.fitBounds(bounds, {
-      paddingTopLeft: [wide ? 240 : 20, 20],
-      paddingBottomRight: [wide ? 340 : 20, 20],
-      maxZoom: 13
-    });
-  }
-
   document.querySelectorAll('.phases button').forEach(function (b) {
     b.classList.toggle('active', Number(b.dataset.phase) === phase);
   });
+  var select = document.getElementById('phase-select');
+  if (select) select.value = phase;
   document.getElementById('phase-note').textContent = T.note(total, rows.length);
+  var extra = [directionNote(rows, total), T.phaseNotes[phase]].filter(Boolean).join(' ');
+  document.querySelectorAll('.phase-extra').forEach(function (el) {
+    el.textContent = extra;
+    el.hidden = !extra;
+  });
+  var full = document.getElementById('open-full');
+  if (full) {
+    var q = new URLSearchParams({ phase: phase });
+    if (LANG === 'ar') q.set('lang', 'ar');
+    if (SHOW_PLACES) q.set('places', '1');
+    full.href = './?' + q;
+  }
+
+  // Zoom to the phase's flows, keeping them clear of the title panel (right) and legend (left)
+  var bounds = L.latLngBounds([]);
+  rows.forEach(function (r) { bounds.extend([r.s_lat, r.s_lon]); bounds.extend([r.e_lat, r.e_lon]); });
+  if (placesLayer) bounds.extend(placesLayer.getBounds());
+  if (bounds.isValid()) {
+    var wide = window.innerWidth > 900;
+    if (COMPACT) {
+      // The Strip runs from south-west to north-east, so the phase menu fits over the sea at the top left
+      var menu = document.querySelector('.title').getBoundingClientRect();
+      map.fitBounds(bounds, {
+        paddingTopLeft: [12, window.innerWidth < 600 ? menu.bottom + 8 : 12],
+        paddingBottomRight: [12, 24],
+        maxZoom: 13,
+        animate: false // an animated first zoom sometimes left small frames at the wrong zoom
+      });
+    } else {
+      map.fitBounds(bounds, {
+        paddingTopLeft: [wide ? 240 : 20, 20],
+        paddingBottomRight: [wide ? 340 : 20, 20],
+        maxZoom: 13
+      });
+    }
+  }
+
 }
 
 // Title and phase selector (buttons are filled in once the data has loaded)
-var title = L.control({ position: 'topright' });
+var title = L.control({ position: COMPACT ? 'topleft' : 'topright' });
 title.onAdd = function () {
   var div = L.DomUtil.create('div', 'panel title');
   div.innerHTML =
     '<h1>' + T.title + '</h1>' +
-    '<div class="phases" id="phases"></div>' +
+    (COMPACT ? '<select id="phase-select" aria-label="' + T.choosePhase + '"></select>' : '<div class="phases" id="phases"></div>') +
     '<div class="phase-note" id="phase-note"></div>' +
-    '<div class="phase-note hint">' + T.hint + '</div>';
+    '<div class="phase-note phase-extra" hidden></div>' +
+    (COMPACT ? '' : '<div class="phase-note hint">' + T.hint + '</div>');
   L.DomEvent.disableClickPropagation(div);
   L.DomEvent.disableScrollPropagation(div);
   div.addEventListener('click', function (e) {
     var b = e.target.closest('button[data-phase]');
     if (b) showPhase(Number(b.dataset.phase));
   });
+  div.addEventListener('change', function (e) {
+    if (e.target.id === 'phase-select') showPhase(Number(e.target.value));
+  });
   return div;
 };
 title.addTo(map);
 
 // Legend
-var legend = L.control({ position: 'bottomleft' });
+var legend = L.control({ position: COMPACT ? 'bottomright' : 'bottomleft' });
 legend.onAdd = function () {
-  var div = L.DomUtil.create('div', 'panel legend');
+  var div = L.DomUtil.create('div', COMPACT ? 'legend' : 'panel legend');
   var breakRows = BREAKS.map(function (b, i) {
     return '<div class="row"><span class="bar" style="height:' + Math.max(b.width, 2) + 'px;background:' + b.color + '"></span><b>' + T.breaks[i] + '</b></div>';
   }).join('');
-  div.innerHTML =
+  var content =
     '<div class="row"><span class="dot" style="background:rgb(255,103,31)"></span><b>' + T.origin + '</b></div>' +
     '<div class="row"><span class="dot" style="background:rgb(0,51,160)"></span><b>' + T.destination + '</b></div>' +
     '<div style="margin-top:6px">' + T.perRoute + '</div>' +
@@ -334,7 +444,29 @@ legend.onAdd = function () {
     '<div class="row"><span class="swatch" style="background:rgba(140,140,140,0.3);border:1px dashed #e6b800"></span>' + T.yellowArea + '</div>' +
     '<div class="row"><span class="swatch" style="background:rgba(217,72,1,0.15);border:1px solid #8c2d04"></span>' + T.zones + '</div>' +
     '</div>' +
+    (SHOW_PLACES ? '<div class="row" style="margin-top:4px"><span class="dot" style="background:#fff;border:2px solid #111;width:8px;height:8px"></span>' + T.places + '</div>' : '') +
+    '<div class="source">' + T.counts + '</div>' +
     '<div class="source">' + T.source + '</div>';
+  if (!COMPACT) {
+    div.innerHTML = content;
+    return div;
+  }
+  div.innerHTML =
+    '<div class="panel key-panel" id="key-panel" hidden>' +
+    '<div class="phase-note phase-extra short-only" hidden></div>' +
+    content +
+    '<div class="source">' + T.hintShort + '</div>' +
+    (EMBED ? '<a class="open-full" id="open-full" target="_blank" rel="noopener">' + T.openFull + '</a>' : '') +
+    '</div>' +
+    '<button type="button" class="key-button" aria-expanded="false" aria-controls="key-panel">' + T.key + '</button>';
+  var button = div.querySelector('.key-button');
+  var panel = div.querySelector('.key-panel');
+  button.addEventListener('click', function () {
+    panel.hidden = !panel.hidden;
+    button.setAttribute('aria-expanded', String(!panel.hidden));
+  });
+  L.DomEvent.disableClickPropagation(div);
+  L.DomEvent.disableScrollPropagation(div);
   return div;
 };
 legend.addTo(map);
@@ -351,11 +483,13 @@ Papa.parse('./data/data.csv', {
       BREAKS.forEach(function (b, k) { if (r.movements >= b.min && r.movements <= b.max) i = k; });
       r.style_key = i + (isApprox(r.s_name) || isApprox(r.e_name) ? '_a' : '');
     });
-    var buttons = '';
+    var items = '';
     for (var k = 1; k <= PHASE_COUNT; k++) {
-      buttons += '<button type="button" data-phase="' + k + '">' + phaseLabel(k) + '</button>';
+      items += COMPACT ?
+        '<option value="' + k + '">' + phaseLabel(k) + '</option>' :
+        '<button type="button" data-phase="' + k + '">' + phaseLabel(k) + '</button>';
     }
-    document.getElementById('phases').innerHTML = buttons;
-    showPhase(1);
+    document.getElementById(COMPACT ? 'phase-select' : 'phases').innerHTML = items;
+    placesReady.then(function () { showPhase(START_PHASE); });
   }
 });
