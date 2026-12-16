@@ -2,7 +2,19 @@
 
 Animated flow map of reported displacements inside the Gaza Strip, January 2025 – November 2026,
 shown one phase at a time. Built from the PaxMemoria/Sudan flow-map template
-(Leaflet + CanvasFlowmapLayer). The page is in English by default; add `?lang=ar` for Arabic.
+(Leaflet + CanvasFlowmapLayer).
+
+## Link options
+
+| Option | What it does |
+|---|---|
+| `lang=ar` | Shows the Arabic version. The page is in English by default. |
+| `phase=1` to `phase=6` | Sets the opening phase. Any other value opens phase 1. |
+| `embed=1` | For use inside an article: one small phase menu and a closed key. The mouse wheel and a one-finger swipe scroll the article instead of the map. |
+| `places=1` | Marks the places in `data/places.geojson`. Their positions are approximate. |
+
+Example: `?embed=1&phase=4`. Screens narrower than 700 px get the small menu and closed key without
+any option.
 
 ## Phases
 
@@ -40,6 +52,11 @@ The data belongs to IOM. Credit them and confirm permission before publishing.
 - Wave 1 and the first rows of wave 5 use broad "South" and "North" points rather than specific
   places.
 - Households are recorded only in phase 6.
+- The map says which way most of a phase's movement went when at least 80% of it went one way between
+  north and south. North is the Gaza and North Gaza governorates and IOM's broad "North" points. South
+  is Deir al-Balah, Khan Younis, Rafah and IOM's broad "South" points. Phase 1 is 91% south to north,
+  phase 4 is 90% north to south, and phase 5 is 84% south to north.
+- The figures count movements, so the same person can appear more than once.
 - The yellow line and militarized zones are 2026 layers and are shown only with phase 6.
 
 ## Run locally

@@ -1,0 +1,66 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          34.43,
+          31.524
+        ]
+      },
+      "properties": {
+        "name_en": "Al-Mina, Gaza port",
+        "name_ar": "ميناء غزة",
+        "label": "left"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          34.471,
+          31.528
+        ]
+      },
+      "properties": {
+        "name_en": "Sheikh Radwan pond",
+        "name_ar": "بركة الشيخ رضوان",
+        "label": "right"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          34.33,
+          31.39
+        ]
+      },
+      "properties": {
+        "name_en": "Ard al-Ribat",
+        "name_ar": "أرض الرباط",
+        "label": "right"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          34.275,
+          31.36
+        ]
+      },
+      "properties": {
+        "name_en": "Al-Mawasi",
+        "name_ar": "المواصي",
+        "label": "left",
+        "radius_m": 2300
+      }
+    }
+  ]
+}
